@@ -1,0 +1,77 @@
+name: Update AEL
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-ael
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          github_access_token: ${{ github.token }}
+
+      - name: Update source and dependency hashes
+        id: update
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git switch -c update-worktree
+          nix develop -c nix-update --flake ael \
+            --use-github-releases \
+            --version-regex '^v([0-9]+\.[0-9]+\.[0-9]+)$'
+          if ! git diff --quiet -- package.nix; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate update
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          nix fmt -- --check flake.nix package.nix tests/smoke.nix
+          nix flake check --print-build-logs
+
+      - name: Open or update pull request
+        if: steps.update.outputs.changed == 'true'
+        id: pull-request
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03
+        with:
+          token: ${{ github.token }}
+          base: ${{ github.event.repository.default_branch }}
+          branch: automation/update-ael
+          add-paths: package.nix
+          commit-message: "chore: AEL のバージョンと依存ハッシュを更新"
+          title: "chore: AEL のバージョンと依存ハッシュを更新"
+          body: |
+            Update AEL to the latest stable GitHub release.
+
+            The source, Cargo dependency, and pnpm dependency hashes are refreshed
+            by nix-update. The update workflow builds and tests the Linux package
+            before opening this pull request and dispatches CI for all supported systems.
+
+      - name: Run CI on the update branch
+        if: >-
+          steps.pull-request.outputs.pull-request-operation == 'created' ||
+          steps.pull-request.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_BRANCH: ${{ steps.pull-request.outputs.pull-request-branch }}
+        run: gh workflow run ci.yml --ref "$UPDATE_BRANCH"
