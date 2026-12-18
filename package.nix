@@ -1,40 +1,74 @@
 {
   lib,
-  rustPlatform,
+  stdenvNoCC,
+  rust_1_100,
   fetchFromGitHub,
-  fetchPnpmDeps,
-  nodejs_24,
-  pnpm_10,
-  pnpmConfigHook,
+  bun,
+  nodejs_26,
+  writableTmpDirAsHomeHook,
+  cmake,
   gitMinimal,
 }:
 
-rustPlatform.buildRustPackage (finalAttrs: {
+rust_1_100.packages.stable.rustPlatform.buildRustPackage (finalAttrs: {
   pname = "ael";
-  version = "0.2.0";
+  version = "0.3.0";
 
   src = fetchFromGitHub {
     owner = "0xff-ai";
     repo = "ael";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-sWM5HVp9iU2LoEFUcaTLOvTOWHl8wRG24utf+P7LspA=";
+    hash = "sha256-0IR37Zt+51IN4rJK8VQtdYVilp21UiQvlxQtH3q+0x4=";
   };
 
-  cargoHash = "sha256-xc/57CDZCYX9XDruczJGURj9HwybID78aaDoP69Q0dc=";
+  cargoHash = "sha256-wqRvoLGJZ+eBPj3reXNFfk547Idf4AMQSfIurq5By68=";
 
-  pnpmDeps = fetchPnpmDeps {
-    inherit (finalAttrs) pname version src;
-    pnpm = pnpm_10;
-    sourceRoot = "${finalAttrs.src.name}/ui";
-    fetcherVersion = 5;
-    hash = "sha256-Y++0YUIODZal6df9oCnoAHPsrNBYi6CPZJFwfB/goMY=";
+  node_modules = stdenvNoCC.mkDerivation {
+    pname = "${finalAttrs.pname}-node_modules";
+    inherit (finalAttrs) version src;
+
+    nativeBuildInputs = [
+      bun
+      writableTmpDirAsHomeHook
+    ];
+
+    dontConfigure = true;
+
+    buildPhase = ''
+      runHook preBuild
+
+      cd ui
+      export BUN_INSTALL_CACHE_DIR=$(mktemp -d)
+      bun install \
+        --cpu="*" \
+        --os="*" \
+        --libc="*" \
+        --frozen-lockfile \
+        --ignore-scripts \
+        --no-progress
+
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out/ui
+      cp -R node_modules $out/ui/
+
+      runHook postInstall
+    '';
+
+    dontFixup = true;
+    outputHash = "sha256-HNgDOaPq+dugBQ+bF4jbtm991B/5ylhd8bIA8Edbm/w=";
+    outputHashAlgo = "sha256";
+    outputHashMode = "recursive";
   };
-  pnpmRoot = "ui";
 
   nativeBuildInputs = [
-    nodejs_24
-    pnpm_10
-    pnpmConfigHook
+    bun
+    nodejs_26
+    cmake
   ];
   nativeCheckInputs = [ gitMinimal ];
 
@@ -50,7 +84,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
   env.AEL_NO_DAEMON = "1";
 
   preBuild = ''
-    pnpm --dir ui --config.manage-package-manager-versions=false build
+    unset AWS_LC_SYS_USE_SYSTEM
+    cp -R ${finalAttrs.node_modules}/ui/node_modules ui/
+    patchShebangs ui/node_modules
+    bun run --cwd ui build
     test -s ui/dist/index.html
   '';
 

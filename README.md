@@ -44,7 +44,7 @@ Other flakes can add this repository as an input and use
 
 ## Build and validation
 
-Nix fetches the tagged source and vendors the locked Rust and pnpm dependencies.
+Nix fetches the tagged source and vendors the locked Rust and Bun dependencies.
 The Workbench is built first and embedded when compiling the CLI. Upstream
 release binaries are not used.
 
@@ -68,7 +68,7 @@ pull requests, pushes, and manual CI runs.
 
 The update workflow checks for stable GitHub releases daily at 03:17 UTC and
 can also be started manually. It uses `nix-update` to update the version, source
-hash, Cargo dependency hash, and pnpm dependency hash in `package.nix`.
+hash, Cargo dependency hash, and Bun dependency hash in `package.nix`.
 Prereleases are excluded.
 
 When a new version is found, the workflow builds and tests it on Linux, then
@@ -87,7 +87,8 @@ To update locally on a topic branch:
 ```sh
 nix develop -c nix-update --flake ael \
   --use-github-releases \
-  --version-regex '^v([0-9]+\.[0-9]+\.[0-9]+)$'
+  --version-regex '^v([0-9]+\.[0-9]+\.[0-9]+)$' \
+  --subpackage node_modules
 nix flake check
 ```
 

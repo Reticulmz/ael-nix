@@ -38,7 +38,8 @@ jobs:
           git switch -c update-worktree
           nix develop -c nix-update --flake ael \
             --use-github-releases \
-            --version-regex '^v([0-9]+\.[0-9]+\.[0-9]+)$'
+            --version-regex '^v([0-9]+\.[0-9]+\.[0-9]+)$' \
+            --subpackage node_modules
           if ! git diff --quiet -- package.nix; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
