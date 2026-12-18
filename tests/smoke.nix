@@ -19,7 +19,7 @@ runCommand "ael-smoke"
         external = True
     }
     EOF
-    ael check --yes --strict --json > report.json
+    ael check --strict --json > report.json
     grep -q '"entities": 1' report.json
     mkdir -p "$out"
     cp report.json "$out/report.json"
